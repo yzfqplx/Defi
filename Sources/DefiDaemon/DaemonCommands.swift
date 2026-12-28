@@ -73,7 +73,7 @@ private func ipcEventHandler(
       for _ in 0..<CommandQueueLimit.acceptsPerEventLoop {
         let handled = try server.poll(
           on: clientQueue,
-          handler: { request in
+          handler: { [weak daemon] request in
             if !verbIsAllowedOverIPC(request.command) {
               return .failure("spawn-sh runs only from a shortcut in config.toml")
             }
@@ -85,9 +85,9 @@ private func ipcEventHandler(
             }
             let receivedAt = ProcessInfo.processInfo.systemUptime
             let deferred = DeferredCommandReply()
+            guard let daemon else { return .failure("daemon unavailable") }
             let response = NavigationActor.shared.queue.sync {
               NavigationActor.assumeIsolated {
-                guard let daemon else { return CommandResponse.failure("daemon unavailable") }
                 let response = daemon.handle(
                   request.command, monitorIndex: request.monitorIndex,
                   receivedAt: receivedAt, deferredResponse: deferred

@@ -215,7 +215,11 @@ final class WindowBorderManager {
   }
 
   private func framesMatch(_ a: Rect, _ b: Rect) -> Bool {
-    abs(a.x - b.x) + abs(a.y - b.y) + abs(a.width - b.width) + abs(a.height - b.height) <= 1
+    let dx = abs(a.x - b.x)
+    let dy = abs(a.y - b.y)
+    let dw = abs(a.width - b.width)
+    let dh = abs(a.height - b.height)
+    return dx + dy + dw + dh <= 1
   }
 
   func hasVisibleOverlay(for windowID: WindowID, at frame: Rect) -> Bool {

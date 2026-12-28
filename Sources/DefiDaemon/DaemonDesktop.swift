@@ -308,7 +308,7 @@ extension Daemon {
       processIDs[id] = state.windows[id]?.processID
     }
     platform.pinnedWindowIDs = Set(state.monitors.flatMap { monitor in
-      monitor.workspaces.filter { $0.id == monitor.activeWorkspace }.flatMap { pinnedWindowIDs($0.columns) }
+      monitor.workspaces.filter { $0.id == monitor.activeWorkspace }.flatMap { DefiCore.pinnedWindowIDs($0.columns) }
     })
     platform.pinnedColumnReaches = state.monitors.reduce(into: [:]) { reaches, monitor in
       guard let viewport = viewports[monitor.id],

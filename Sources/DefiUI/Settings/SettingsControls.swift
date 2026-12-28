@@ -6,8 +6,9 @@ import DefiMacOS
 
 /// A field also commits as it loses focus, with the rounded value it shows.
 /// One left as it was must not write that back over an inherited or more precise value.
+@MainActor
 func fieldBinding(
-  _ value: Double, format: FloatingPointFormatStyle<Double>, commit: @escaping (Double) -> Void
+  _ value: Double, format: FloatingPointFormatStyle<Double>, commit: @escaping @MainActor (Double) -> Void
 ) -> Binding<Double> {
   Binding(get: { value }, set: { if $0.formatted(format) != value.formatted(format) { commit($0) } })
 }
@@ -19,7 +20,7 @@ struct SettingsNumberRow: View {
   let step: Double
   let unit: String
   var info: LocalizedStringResource?
-  let onChange: (Double) -> Void
+  let onChange: @MainActor (Double) -> Void
 
   var body: some View {
     let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))

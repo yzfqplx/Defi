@@ -1,0 +1,65 @@
+name: Sync Upstream (qeude/Defi)
+
+on:
+  schedule:
+    # 每日 UTC 02:00（北京时间 10:00）自动同步主仓库更新
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sync with qeude/Defi main
+        id: sync
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/qeude/Defi.git
+          git fetch upstream main
+
+          UPSTREAM_SHA="$(git rev-parse upstream/main)"
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            echo "Already up to date with upstream ($UPSTREAM_SHA)."
+            echo "status=up-to-date" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git merge --no-edit -m "chore: sync upstream qeude/Defi (${UPSTREAM_SHA:0:7})" upstream/main; then
+            git push origin HEAD:main
+            echo "Synced upstream commit $UPSTREAM_SHA into main."
+            echo "status=synced" >> "$GITHUB_OUTPUT"
+          else
+            git merge --abort || true
+            echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+            echo "status=conflict" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Notify on merge conflict
+        if: steps.sync.outputs.status == 'conflict'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_SHA: ${{ steps.sync.outputs.upstream_sha }}
+        run: |
+          TITLE="Upstream sync conflict (${UPSTREAM_SHA:0:7})"
+          BODY="Automatic merge from \`qeude/Defi@main\` (\`${UPSTREAM_SHA}\`) encountered merge conflicts with local x86_64 compatibility commits. Please merge \`upstream/main\` locally and push to \`origin/main\`."
+          EXISTING="$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')"
+          if [[ -z "$EXISTING" ]]; then
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
+          exit 1

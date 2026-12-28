@@ -326,7 +326,7 @@ private struct PlaygroundStripCanvas: View, Animatable {
 
     let widths: [CGFloat] = (0..<4).map { index in
       let proximity = max(0, 1 - abs(Double(index) - focused))
-      return baseWidth * (1 + CGFloat(wide * 0.42 * proximity))
+      return baseWidth * (CGFloat(1) + CGFloat(wide * 0.42 * proximity))
     }
 
     var xs: [CGFloat] = [0]

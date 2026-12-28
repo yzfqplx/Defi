@@ -559,9 +559,12 @@ struct OverviewSwipe {
       // A resting palm or thumb never moves: wait until every contact has moved the swipe's way, held at
       // the start on the picked axis meanwhile, so a lagging finger opens from rest.
       let up = y < 0
+      let direction: Double = up ? 1 : -1
+      let halfStart = Self.start / 2
       guard !swipe.isLanding, touches.allSatisfy({ touch in
-        origins[touch.id].map { (touch.position.y - $0.y) * (up ? 1 : -1) * FingerSwipe.travelPerWidth >= Self.start / 2 }
-          ?? true
+        guard let origin = origins[touch.id] else { return true }
+        let dy = Double(touch.position.y - origin.y)
+        return dy * direction * FingerSwipe.travelPerWidth >= halfStart
       }) else {
         (x, y) = (0, up ? -Self.start : Self.start)
         return nil

@@ -37,12 +37,20 @@ public func discoverWindow(
   let transientLocation = transientPlacementLocation(for: window, state: state)
   let followFocusIntent = decision.followFocus && isNativelyFocused
   let ruleLocation = decision.workspace.flatMap { state.workspaceLocation(for: $0) }
-  let monitorID =
+  let ruleLocationMonitorID: MonitorID? = ruleLocation.map { state.monitors[$0.monitorIndex].id }
+  let validRuleMonitorID: MonitorID? = ruleMonitorID.flatMap { id in
+    state.monitors.contains { $0.id == id } ? id : nil
+  }
+  // A floating window opens on the display in use, not where its app last left it.
+  let floatingActiveMonitorID: MonitorID? =
+    window.floating
+    ? activeMonitorID.flatMap { id in state.monitors.contains { $0.id == id } ? id : nil }
+    : nil
+  let monitorID: MonitorID =
     transientLocation?.monitorID
-    ?? ruleLocation.map { state.monitors[$0.monitorIndex].id }
-    ?? ruleMonitorID.flatMap { id in state.monitors.contains { $0.id == id } ? id : nil }
-    // A floating window opens on the display in use, not where its app last left it.
-    ?? (window.floating ? activeMonitorID.flatMap { id in state.monitors.contains { $0.id == id } ? id : nil } : nil)
+    ?? ruleLocationMonitorID
+    ?? validRuleMonitorID
+    ?? floatingActiveMonitorID
     ?? window.monitorID
     ?? state.monitors[0].id
   let monitorIndex = state.monitors.firstIndex(where: { $0.id == monitorID }) ?? 0

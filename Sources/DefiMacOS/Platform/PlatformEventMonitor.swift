@@ -165,22 +165,22 @@ final class PlatformEventMonitor {
       }
       guard let notificationBundleID else { monitor.handler(.focus, nil); return }
       let timestamp = ProcessInfo.processInfo.systemUptime
-      Task.detached(priority: .userInitiated) { [weak monitor] in
-        let processID = currentFrontmostProcessID(matchingBundleID: notificationBundleID)
-        await MainActor.run {
-          guard let monitor, monitor.desktopSessionActive, monitor.activationGeneration == generation,
-            delayedApplicationActivationIsCurrent(startedAt: timestamp, input: monitor.userInputTracker.snapshot)
+      Task { @MainActor [weak monitor] in
+        let processID = await Task.detached(priority: .userInitiated) {
+          currentFrontmostProcessID(matchingBundleID: notificationBundleID)
+        }.value
+        guard let monitor, monitor.desktopSessionActive, monitor.activationGeneration == generation,
+          delayedApplicationActivationIsCurrent(startedAt: timestamp, input: monitor.userInputTracker.snapshot)
+        else { return }
+        monitor.userInputTracker.activeProcessID = processID
+        if let processID {
+          let resolvedAt = ProcessInfo.processInfo.systemUptime
+          monitor.userInputTracker.recordApplicationActivation(processID: processID, at: resolvedAt)
+          guard monitor.userInputTracker.snapshot.applicationActivation
+            == .init(processID: processID, timestamp: resolvedAt)
           else { return }
-          monitor.userInputTracker.activeProcessID = processID
-          if let processID {
-            let resolvedAt = ProcessInfo.processInfo.systemUptime
-            monitor.userInputTracker.recordApplicationActivation(processID: processID, at: resolvedAt)
-            guard monitor.userInputTracker.snapshot.applicationActivation
-              == .init(processID: processID, timestamp: resolvedAt)
-            else { return }
-          }
-          monitor.handler(.focus, processID)
         }
+        monitor.handler(.focus, processID)
       }
     })
     for (name, event) in [

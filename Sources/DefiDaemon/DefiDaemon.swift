@@ -400,7 +400,8 @@ final class Daemon {
     installIPCSource()
     DispatchQueue.main.async { [self] in
       accessibilityPermissionMonitor.start(prompt: !deferWindowManagement) { [weak self] in
-        NavigationActor.enqueue { self?.handleAccessibilityGranted() }
+        guard let daemon = self else { return }
+        NavigationActor.enqueue { daemon.handleAccessibilityGranted() }
       }
     }
     if !AccessibilityPermission.isTrusted() {
