@@ -889,7 +889,7 @@ Command-Tab, and `defi` commands do not.
 | --- | --- | --- | --- |
 | `overview_gesture` | `false` | boolean | Opens the Overview with a swipe up and closes it with one down. [Free the swipe in macOS](#overview-gesture) first. |
 | `overview_gesture_fingers` | `4` | `3`, `4` | Fingers that swipe the Overview open and closed. |
-| `overview_gesture_focuses_hovered` | `false` | boolean | Swiping the Overview closed goes to the window under the pointer, as in Mission Control. |
+| `overview_gesture_focuses_hovered` | `false` | boolean | Swiping the Overview closed goes to the window under the pointer, as in Mission Control. The selection then follows the pointer. |
 
 ### Scroll gestures
 
@@ -1224,10 +1224,11 @@ Defi follows the arrangement in System Settings › Displays.
 
 **Displays side by side**
 
-Normally, a window half off one display shows up on the next. To prevent that, Defi
-tells macOS that displays side by side touch only at a corner, like steps of a
-staircase. Your pointer still crosses as usual. Only apps that read display
-positions notice.
+By default, macOS shows a window on one display at a time. Once most of a window is
+past the edge between two displays, macOS moves it to the next one. To keep a column
+that scrolls off the edge on its own display, Defi tells macOS that displays side by
+side touch only at a corner, like steps of a staircase. Your pointer still crosses as
+usual. Only apps that read display positions notice.
 
 <!-- figure: staircase -->
 

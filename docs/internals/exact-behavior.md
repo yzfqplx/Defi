@@ -518,9 +518,9 @@ On a focused floating window, `set-column-width` and `cycle-width` resize that
 window, and the other width commands do nothing, as in Niri. Shares count in the
 whole working area, without subtracting outer gaps. The window keeps its center,
 where Niri keeps its left edge, and moves only to stay on its display. Niri lets
-it hang off the edge; on a Mac it would spill onto the next display. When the app
-chooses another width than the one asked for, Defi centers the window again once
-that width has settled.
+it hang off the edge; on a Mac, macOS moves a window to the next display once most
+of it is past the edge. When the app chooses another width than the one asked for,
+Defi centers the window again once that width has settled.
 
 When `set-column-width` or `cycle-width` changes nothing because the column or
 floating window is already at one of those limits, the side edges of the focused border flash red,
@@ -724,9 +724,10 @@ add `overview_gesture_focuses_hovered = true`.
 - Once the Overview has changed since it opened, for example after scrolling, or
   with animations off, closing waits for the fingers to lift.
 - With `overview_gesture_focuses_hovered`, a swipe down focuses the selected
-  window, as Return would. The selection follows the pointer onto a card. A swipe
-  that focuses another window waits for the fingers to lift; with the window that
-  already has focus selected, the swipe closes as usual.
+  window, as Return would, and the selection follows the pointer onto a card. Without
+  it, pointing leaves the selection alone. A swipe that focuses another window waits
+  for the fingers to lift; with the window that already has focus selected, the swipe
+  closes as usual.
 
 ## Mouse reordering
 
@@ -803,7 +804,8 @@ turn them on in Settings › Appearance:
   closes the Overview.
 - Shortcuts, arrows, and keys with Command or Control keep their action. While the
   Overview is open, typed keys never reach the app underneath.
-- Moving the pointer onto a card selects it, without moving the view.
+- With `overview_gesture_focuses_hovered`, moving the pointer onto a card selects it,
+  without moving the view.
 - After Command-W or `close-window`, the selection moves to the neighbor once the
   window is gone; if the app asks to save first, the card stays selected.
 
