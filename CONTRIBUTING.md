@@ -53,6 +53,7 @@ macOS ships, such as `jq` and `lockf`.
 | Command | What it does | Touches your desktop |
 | --- | --- | --- |
 | `script/dev.sh test` | Swift tests; desktop tests skip themselves. | No |
+| `script/dev.sh check` | Compile errors of the app and its tests, without generating code. After an edit inside a function, only its module checks again. | No |
 | `script/dev.sh verify` | Build, then the Swift tests without `DesktopE2ETests` and the workflow checks in `Tests/Verification`, side by side. Skips a test bundle, or the workflow checks, unchanged since its last pass (delete `dist/verification/passed` to rerun all). Fails past 30 seconds of tests, more when the Mac is busy (`DEFI_TEST_CEILING` sets a fixed ceiling). Recorded under `dist/verification/`. | No |
 | `script/dev.sh verify-desktop '…'` | `script/dev.sh verify`, then installs the signed build and runs the selected desktop tests. | Yes |
 | `script/dev.sh verify-status` | Shows the progress of a running verification. | No |
@@ -216,6 +217,18 @@ Use a focused branch with a conventional prefix such as `feat/`, `fix/`,
 `docs/`, or `refactor/`. Describe the user-visible change, the tests you ran,
 and known limitations. Keep changes small and reversible.
 
+A visible change needs before and after screenshots of the same view, or a short
+video when it is about motion. Attach them to the pull request; do not commit
+them.
+
+Automated reviews of an outside pull request start once the maintainer has looked
+at it, so none appears when you open it.
+
+Macroscope reviews only pull requests labelled `macroscope-review`. These settings
+live only in its dashboard (Settings → Repos): Review Cross-Repo PRs on,
+Correctness on manual invocation only, Always Review PR Labels set to
+`macroscope-review`, and Approvability never run.
+
 ## Translations
 
 Defi's own text lives in `Support/Localizable.xcstrings`, keyed by the English
@@ -322,7 +335,9 @@ checksums:
 The script checks the bundle signature and architecture, rejects private key
 material, provisioning profiles, personal source paths, and email addresses,
 then writes `Defi-v<version>.zip`, `Defi-v<version>.dmg`, and their SHA-256
-files under `dist/`. Upload only those four files to the matching release tag.
+files under `dist/`. It also writes `Defi-v<version>.dSYM.zip`, the symbols of
+that same build, which crash reports need. Upload only those five files to the
+matching release tag.
 
 Then update `qeude/homebrew-tap` with the release URL and SHA-256. The Cask must
 install `Defi.app`, expose `Defi.app/Contents/MacOS/defi` through a `binary`

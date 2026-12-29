@@ -47,6 +47,23 @@ struct RibbonProxyTests {
     #expect(!ribbonProxySettlesWithStack(shown, parked, in: bounds))
   }
 
+  @Test func `A swipe draws a column its app has not moved yet at its own place, not over the next one`() {
+    let viewport = Rect(x: 0, y: 40, width: 1000, height: 800)
+    func column(_ x: Double) -> Rect { Rect(x: x, y: 40, width: 950, height: 800) }
+    func atNative(_ native: Rect, _ logical: Rect?, swiping: Bool = true) -> Bool {
+      windowProxyStartsAtNative(native, logical: logical, viewport: viewport, swiping: swiping)
+    }
+    // The last swipe sent it right, but it still sits in the middle of the display.
+    #expect(!atNative(column(25), column(985)))
+    // In place, or a few points off as its app rounds.
+    #expect(atNative(column(25), column(25)))
+    #expect(atNative(column(29), column(25)))
+    // Floating: it has no ribbon place.
+    #expect(atNative(column(300), nil))
+    // A dragged window stays under the pointer.
+    #expect(atNative(column(300), column(25), swiping: false))
+  }
+
   @Test func overviewZoomHoldsCapturesApartFromRibbonMotion() {
     let store = RibbonProxyStore(), display: CGDirectDisplayID = 3
     store.setOverviewZooming(true, MonitorID(rawValue: 3))
@@ -70,6 +87,36 @@ struct RibbonProxyTests {
     store.setOverviewZooming(false, MonitorID(rawValue: 3))
     await waiter.value
     #expect(woke.withLock { $0 })
+  }
+
+  @Test func theEndOfTheLastMotionIsReportedOnce() {
+    let store = RibbonProxyStore(), display: CGDirectDisplayID = 3, monitor = MonitorID(rawValue: 3)
+    let ends = Mutex(0)
+    store.onStill = { ends.withLock { $0 += 1 } }
+    store.setMoving(false, display)
+    #expect(ends.withLock { $0 } == 0, "Nothing moved")
+    store.setMoving(true, display)
+    store.setOverviewMoving(true, monitor)
+    store.setMoving(false, display)
+    #expect(ends.withLock { $0 } == 0, "The Overview still moves")
+    store.setOverviewMoving(false, monitor)
+    #expect(ends.withLock { $0 } == 1)
+    store.setOverviewZooming(true, monitor)
+    store.setOverviewZooming(false, monitor)
+    #expect(ends.withLock { $0 } == 2)
+    store.setMoving(true, display)
+    store.update(screens: [], authorized: true)
+    #expect(ends.withLock { $0 } == 3, "A display that leaves ends its motion")
+  }
+
+  @Test func aCenteredFloatingWindowLeavesATilePierced() {
+    let tile = CGRect(x: 0, y: 0, width: 800, height: 800), floating = CGRect(x: 60, y: 60, width: 680, height: 680)
+    let holes = ribbonProxyHoles(in: tile)
+    #expect(holes.contains { !floating.contains($0) })
+    #expect(holes.allSatisfy { tile.contains($0) })
+    // A sliver too.
+    let sliver = CGRect(x: 10, y: 0, width: 8, height: 800)
+    #expect(ribbonProxyHoles(in: sliver).allSatisfy { sliver.contains($0) })
   }
 
   @Test func landingWaitsForEveryVisibleTarget() {

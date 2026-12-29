@@ -90,6 +90,7 @@ file applies. `defi config check` and Settings › General name it.
 | `reserved_top` | `0` | `0` to `512` | Space kept free below the macOS menu bar, for a status bar such as SketchyBar. |
 | `reserved_bottom` | `0` | `0` to `512` | Space kept free at the bottom. |
 | `hide_parked_edges` | `true` | boolean | Covers the sliver macOS keeps of each hidden window with a thin black line. |
+| `park_in_corners` | `false` | boolean | Keeps hidden windows at the bottom corners, so their shadows do not add up to a dark band along the sides of the display. |
 
 **How widths are measured**
 
@@ -961,8 +962,9 @@ its key, the Dock, or a hot corner.
 
 - To use three fingers, set `overview_gesture_fingers = 3`, and turn off
   three-finger drag in Accessibility › Pointer Control.
-- If the strip uses the same number of fingers, swiping up or down changes
-  workspace instead.
+- If both gestures use the same number of fingers, swipe sideways to move
+  the strip, up to open the Overview and down to close it. To switch workspaces
+  vertically, choose different finger counts or turn off the Overview swipe.
 - Every finger of the swipe must move. A thumb or palm resting beside them does not count.
 - To finish the zoom, lift your fingers past halfway, or flick.
 
@@ -1618,6 +1620,7 @@ outer_left_gap = 8
 reserved_top = 0
 reserved_bottom = 0
 hide_parked_edges = true
+park_in_corners = false
 
 [input]
 focus_follows_mouse = false

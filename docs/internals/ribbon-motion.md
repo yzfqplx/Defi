@@ -4,12 +4,34 @@ The ribbon overlay is the only motion system, on every display. It draws each
 motion from window pictures, and the real windows move once, through public
 Accessibility, underneath it.
 
-## Translucent overlay
+## Pierced overlay
 
-The overlay stays at an alpha just below 1 so macOS never reports the windows
-below as occluded: an opaque overlay made Chromium, Safari, and Electron windows
-pause and resume drawing at every step. An empty `SLSSetWindowOpaqueShape` on the
-overlay did not help; the windows below still flipped to occluded at every step.
+An opaque overlay makes macOS report the windows below as occluded: Chromium,
+Safari, and Electron windows then pause and resume drawing at every step. An
+empty `SLSSetWindowOpaqueShape` on the overlay did not help. An overlay just
+short of opaque keeps them drawing, but the compositor then blends every window
+and shadow below it, at every frame.
+
+So an opaque backing lies under the pictures, with three missing points inside
+each window's first and last frame. A window seen through one point stays
+visible to macOS, and the rest of it is not drawn. The pictures above stay at
+0.997, because macOS takes a layer at 0.999 for opaque.
+
+Defi asks for the rate the display reports, in Low Power Mode too, and leaves any
+limit to macOS. No measurement has been made in that mode.
+
+## Warm-up on the modifier
+
+A ProMotion display slows down at rest, and so does the GPU: the first 100 ms of
+a motion then lose one or two frames, for plain layers too. The overlay draws
+every frame for 0.4 s when the shortcut's modifier goes down, some 100 ms before
+the key, and again when a motion ends with the modifier still held.
+
+It animates the opacity of a black layer over the whole display between 0.001 and
+0.004, which changes no pixel. A sub-pixel move of the same layer drew one frame,
+after which the display rested again. A command without a modifier, from the CLI
+or a trackpad, starts cold. Each press costs WindowServer about 85 ms of CPU on an
+M6 at 5120x2880, 120 Hz.
 
 ## Ordered at rest
 
@@ -164,6 +186,13 @@ worth it. On a 5K display at 120 Hz, under a panel built like the Overview with
 scroll (73 % against 70-72 %, and 72-73 % with no blur at all), because nothing
 behind them changes. Only the fade of the live blur during the zoom costs more:
 81 % against 71-73 %, about 0.8 ms a frame for 0.22 s.
+
+An app that keeps the GPU full costs motions a third to half of their frames,
+and nothing Defi draws changes that. On a 5K display at 120 Hz, with iOS
+simulators holding the GPU at 100 %, a 200-point square moved by Core Animation
+alone reached the screen on time 64 % of the time, and three full columns 57 %.
+A full-screen Metal layer drawing its own frames managed 44-71 %, and 73 % when
+it drew nothing. Check the GPU before a frame measurement.
 
 Measure with rest between actions (`DEFI_PROBE_REST=4` for the probe): one
 second apart, the compositor still holds what the previous action showed, and

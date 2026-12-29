@@ -336,6 +336,37 @@ struct SimulatedDaemonJourneyTests {
     }
   }
 
+  /// Firefox and Chrome cover the display with the window itself; Safari resizes the page's window behind its video.
+  @Test(arguments: [true, false], [false, true]) @NavigationActor
+  func `A video entering full screen on a double-click keeps the column maximized`(coversDisplay: Bool, jitters: Bool) async throws {
+    let display = monitor(1, name: "main")
+    try await withDesktop(config: "[layout]\ndefault_column_width = 0.5\n", monitors: [display]) { desktop in
+      let id = desktop.openWindow()
+      try desktop.run("maximize-column")
+      @NavigationActor func doubleClick(yOffset: Double) throws {
+        let frame = try #require(desktop.frame(of: id))
+        desktop.daemon.beginMouseGesture()
+        desktop.daemon.beginTitleBarZoom(id, at: CGPoint(x: frame.midX, y: frame.y + yOffset))
+        desktop.windows[id]?.frame = coversDisplay ? display.physicalFrame : Rect(x: 544, y: 0, width: 700, height: 600)
+        if !coversDisplay { desktop.offScreenWindowIDs = [id] }
+        desktop.sync(externallyChangedFrames: [id: desktop.windows[id]!.frame], mouseResizeGestureObserved: jitters)
+      }
+      try doubleClick(yOffset: 300)
+      desktop.nativeFullscreenWindowIDs = [id]
+      desktop.sync()
+      desktop.nativeFullscreenWindowIDs = []
+      desktop.offScreenWindowIDs = []
+      desktop.sync()
+      let column = try #require(desktop.daemon.state.monitors[0].workspaces.first?.columns.first)
+      #expect(column.width == .fraction(1) && column.preMaximizedWidth == .fraction(0.5))
+
+      // With the menu bar and the Dock hidden, macOS zooms a window over the whole display.
+      guard coversDisplay else { return }
+      try doubleClick(yOffset: 10)
+      #expect(desktop.daemon.state.monitors[0].workspaces.first?.columns.first?.width == .fraction(0.5))
+    }
+  }
+
   @Test(arguments: [false, true]) @NavigationActor
   func `A title bar double-click that zooms the window toggles the maximized column`(jitters: Bool) async throws {
     try await withDesktop(config: "[layout]\ndefault_column_width = 0.4\ngaps = 8\n") { desktop in
@@ -748,6 +779,20 @@ struct SimulatedDaemonJourneyTests {
       #expect(daemon.timerFrequencyHz == 0, "Waiting for a deadline needs one timer, not a poll")
       #expect(daemon.platform.nextWindowDiscoveryRetryAt == deadline)
       #expect(daemon.platform.recommendedGlobalWindowListRefreshInterval == interval, "No app but its own is read again")
+    }
+  }
+
+  @Test @NavigationActor
+  func `A desktop read under way is waited for, not polled`() async throws {
+    try await withDesktop { desktop in
+      _ = desktop.openWindow()
+      let daemon = desktop.daemon
+      for _ in 0..<100 where daemon.hasPendingFollowUp { daemon.tick(); await Task.yield() }
+      daemon.latestCommandInputTimestamp = 0
+      daemon.needsDesktopSync = true
+      daemon.tick()
+      #expect(!daemon.needsDesktopSync, "The read has started")
+      #expect(daemon.timerFrequencyHz == 0)
     }
   }
 
@@ -1240,6 +1285,23 @@ struct SimulatedDaemonJourneyTests {
       try desktop.run("toggle-floating")
       #expect(desktop.daemon.state.windows[finder]?.floating == false)
       #expect(!desktop.isParked(finder))
+    }
+  }
+
+  @Test @NavigationActor
+  func `Hidden windows wait at a bottom corner with park_in_corners and return to their place`() async throws {
+    try await withDesktop(config: "[layout]\npark_in_corners = true\n[workspaces]\nnames = [\"a\", \"b\"]\n") { desktop in
+      try desktop.run("workspace a")
+      let window = desktop.openWindow()
+      let shown = try #require(desktop.frame(of: window))
+      let visible = desktop.monitors[0].frame
+      try desktop.run("workspace b")
+      let parked = try #require(desktop.frame(of: window))
+      #expect(desktop.isParked(window))
+      #expect(parked.y == visible.y + visible.height - 32)
+      #expect(parked.width == shown.width && parked.height == shown.height)
+      try desktop.run("workspace a")
+      #expect(desktop.frame(of: window) == shown)
     }
   }
 
@@ -2278,8 +2340,11 @@ struct SimulatedDaemonJourneyTests {
       #expect(apps.with { $0.focused.isEmpty })
       guard reason != "write failed" else { return }
       apps.with { $0.native = [:]; $0.windowServerUnreadable = false }
-      desktop.daemon.tick()
-      await apps.settle(desktop)
+      // The first tick can meet a read from before; the daemon keeps ticking while a focus waits.
+      for _ in 0..<2 {
+        desktop.daemon.tick()
+        await apps.settle(desktop)
+      }
       #expect(apps.with { $0.focused } == [ids[1]])
     }
   }

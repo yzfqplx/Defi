@@ -499,6 +499,13 @@ still first, so that macOS's own resize never shows; without a resize, the still
 picture lifts 250 ms after the release. A double-click on an edge is no zoom, and a
 floating window keeps the size macOS gives it.
 
+A double-click can also send a video to full screen, which resizes the window about
+half a second before macOS shows the fullscreen Space. That resize is no zoom:
+Firefox and Chrome put the window over the whole display, and Safari and Firefox
+resize it while it is off screen. With the menu bar and the Dock hidden, a real zoom
+fills the display too, so a window covering it still counts as zoomed after a press
+in the top 52 points.
+
 **Widths.** `expand-column-to-available-width` fills the space beside the other
 fully visible columns. Width commands respect the usable width and each window's verified
 minimum and maximum width. `set-column-width` clamps to the whole usable width,
@@ -651,8 +658,9 @@ More Gestures.
 - Swipes follow the scroll direction set in System Settings › Trackpad: with
   **Natural scrolling** off, the strip and the workspaces move against your
   fingers. The Overview gesture always opens with a swipe up.
-- In the Overview, a three- or four-finger swipe scrolls the Overview, modifier or
-  not. Two-finger scrolling works there too, or moves the whole Overview with
+- In the Overview, the strip swipe scrolls the Overview without a modifier.
+  It scrolls only sideways if the Overview swipe shares its finger count.
+  Two-finger scrolling works there too, or moves the whole Overview with
   [`[overview].free_scroll`](../../CONFIGURATION.md#overview).
 - The same finger travel crosses the same share of any display. On a 1,512-point
   laptop display the strip follows two fingers about one to one at the default
@@ -697,10 +705,10 @@ add `overview_gesture_focuses_hovered = true`.
 
 - `overview_gesture_fingers = 3` uses three fingers instead. Three-finger drag, in
   Accessibility › Pointer Control, takes every three-finger swipe.
-- When `scroll_gestures = true` and `scroll_gesture_fingers` equals
-  `overview_gesture_fingers`, those swipes up and down switch workspaces, and the
-  Overview swipe does nothing until one of them uses another number of fingers.
-  Neither setting is rejected, so changing one never invalidates the other.
+- When both gestures use the same finger count, sideways swipes move the strip.
+  Vertical swipes open or close the Overview and never switch workspaces.
+  The strip then follows after about 2% of the trackpad's width instead of 0.5%,
+  so fingers that lean the wrong way at first still get the swipe they meant.
 - Settings shows a button that opens More Gestures while macOS keeps the swipe.
   Defi reads these settings again for each swipe, so no restart is needed.
 

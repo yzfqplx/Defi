@@ -982,11 +982,13 @@ extension MacOSPlatform {
         guard let self, !Task.isCancelled else { return }
         let live = borderManager.liveGeometryWindowIDs
         let changed = refreshWindowBorderGeometry(windowIDs: live)
-        let committing = !live.isDisjoint(with: frameCommitExpectations.keys)
+        let committing = borderWritesAreUnseen(liveWindowIDs: live, expectations: frameCommitExpectations) {
+          borderBoundsProvider.frame(for: $0)
+        }
         unchangedChecks = changed || committing ? 0 : unchangedChecks + 1
-        // Two quiet reads with every write confirmed: the windows sit on their targets.
+        // Two quiet reads with every write seen on screen: the windows sit on their targets.
         if unchangedChecks >= 2 { return }
-        try? await Task.sleep(for: .milliseconds(33))
+        await ribbonProxyOnMain(after: 33) {}
       }
     }
   }
@@ -1024,7 +1026,8 @@ extension MacOSPlatform {
     selectedWindowID: WindowID?,
     stackingWindowID: WindowID?,
     suppressedMonitorIDs: Set<MonitorID>,
-    fullscreenWindows: [WindowID: pid_t] = [:]
+    fullscreenWindows: [WindowID: pid_t] = [:],
+    videoWindowHosts: [WindowID: WindowID] = [:]
   ) {
     if nativeFullscreenPlaceholderManager.sync(
       placeholders,
@@ -1032,6 +1035,7 @@ extension MacOSPlatform {
       stackingWindowID: stackingWindowID,
       suppressedMonitorIDs: suppressedMonitorIDs,
       fullscreenWindows: fullscreenWindows,
+      videoWindowHosts: videoWindowHosts,
       accentColor: borderStyle.activeColor
     ) {
       invalidatePointerCacheFromPresentation()

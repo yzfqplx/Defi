@@ -77,7 +77,7 @@ public final class MacOSPlatform {
   public func setWindowProxyMotionStoppedHandler(
     _ handler: @escaping @NavigationActor @Sendable () -> Void
   ) {
-    RibbonProxyPresenter.onMotionStopped = handler
+    RibbonProxyStore.shared.onStill = { NavigationActor.enqueue(handler) }
   }
   /// The overlay holds the pointer's window (a carry or a stretch).
   public var windowProxyCarrying: Bool { RibbonProxyPresenter.isCarrying }
@@ -92,6 +92,11 @@ public final class MacOSPlatform {
   public func windowServerFrame(_ windowID: WindowID) -> Rect? {
     if let simulatedBackend { return simulatedBackend.windowServerFrame(windowID) }
     return ribbonProxyNativeFrames([windowID])[windowID]
+  }
+  /// Whether the WindowServer shows the window on the current Space, even behind other windows.
+  public func isWindowOnScreen(_ windowID: WindowID) -> Bool {
+    if let simulatedBackend { return simulatedBackend.isWindowOnScreen(windowID) }
+    return CGWindowID(exactly: windowID.rawValue).map { ribbonProxyWindowDescriptions([$0]) }?.first?.cgWindowIsOnscreen ?? false
   }
   /// Marks where a drop at the pointer would land, on the overlay only. `frames` place every
   /// window on every display as the strip stands without the held one, which keeps its
@@ -256,7 +261,7 @@ public final class MacOSPlatform {
     guard monitor.windowIDs.isDisjoint(
       with: activeNativeFullscreenWindowIDs.subtracting(returnedNativeFullscreenWindowIDs)) else { return nil }
     scrollPanDisplay = display
-    let windows = windowProxyCarryWindows(monitor).filter { neighbors[$0.id] == nil }
+    let windows = windowProxyCarryWindows(monitor, swiping: true).filter { neighbors[$0.id] == nil }
       + lastSnapshotWindows.compactMap { window in
         guard let frame = neighbors[window.id], let processID = window.processID else { return nil }
         return RibbonProxyWindow(id: window.id, appID: window.appID, processID: processID, from: frame, to: frame)
@@ -324,7 +329,7 @@ public final class MacOSPlatform {
 
   /// A display's windows for a drag: the whole ribbon, so windows off screen join it at
   /// their logical place (natively they sit parked at the edge).
-  private func windowProxyCarryWindows(_ monitor: WindowProxyMonitor) -> [RibbonProxyWindow] {
+  private func windowProxyCarryWindows(_ monitor: WindowProxyMonitor, swiping: Bool = false) -> [RibbonProxyWindow] {
     let viewport = monitor.viewport
     let windows = Dictionary(lastSnapshotWindows.filter { monitor.windowIDs.contains($0.id) }
       .map { ($0.id, $0) }) { first, _ in first }
@@ -334,9 +339,7 @@ public final class MacOSPlatform {
     return windows.compactMap { id, window -> RibbonProxyWindow? in
       guard let processID = window.processID, !nativeFullscreenWindowIDs.contains(id) else { return nil }
       let logical = previousLogicalRibbonFrames[id]
-      // A window still on its way to or from its parking corner is not on the ribbon yet.
-      if let frame = native[id], windowProxyVisibleOverlap(frame, viewport) > 1.01,
-        logical.map({ abs($0.y - frame.y) < 40 }) ?? true {
+      if let frame = native[id], windowProxyStartsAtNative(frame, logical: logical, viewport: viewport, swiping: swiping) {
         return RibbonProxyWindow(id: id, appID: window.appID, processID: processID, from: frame, to: frame,
           pinned: pinnedWindowIDs.contains(id))
       }
@@ -570,6 +573,8 @@ public final class MacOSPlatform {
   var commandDiagnosticHandler: (@NavigationActor @Sendable (CommandDiagnosticSample) -> Void)?
   nonisolated var lastHiddenWindowIDs: Set<WindowID> { get { snapshotEngine.lastHiddenWindowIDs } set { snapshotEngine.lastHiddenWindowIDs = newValue } }
   @MainActor var presentationStatusPending = false
+  @MainActor var lastPresentationStatus: PlatformPresentationStatus?
+  nonisolated let presentationCounters = Mutex(PlatformPresentationCounters())
   @MainActor var cachedReduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
   @MainActor var accessibilityDisplayObserver: NSObjectProtocol?
   @MainActor lazy var delayedObservationCampaigns = DelayedObservationCampaigns()
@@ -658,11 +663,11 @@ public final class MacOSPlatform {
   public var successfulPrivateWindowIDLookupCount: Int { snapshotEngine.privateWindowIDLookupCount }
   public var publicWindowIDLookupFallbackCount: Int { snapshotEngine.publicWindowIDFallbackCount }
   public var isPrivateWindowBoundsLookupAvailable: Bool { presentationStatus.boundsAvailable }
-  public var successfulPrivateWindowBoundsLookupCount: Int { presentationStatus.boundsSuccesses }
-  public var privateWindowBoundsLookupFallbackCount: Int { presentationStatus.boundsFallbacks }
+  public var successfulPrivateWindowBoundsLookupCount: Int { presentationCounters.withLock { $0.boundsSuccesses } }
+  public var privateWindowBoundsLookupFallbackCount: Int { presentationCounters.withLock { $0.boundsFallbacks } }
   public var isPrivateWindowConstraintLookupAvailable: Bool { presentationStatus.constraintsAvailable }
-  public var successfulPrivateWindowConstraintLookupCount: Int { presentationStatus.constraintsSuccesses }
-  public var privateWindowConstraintLookupFallbackCount: Int { presentationStatus.constraintsFallbacks }
+  public var successfulPrivateWindowConstraintLookupCount: Int { presentationCounters.withLock { $0.constraintsSuccesses } }
+  public var privateWindowConstraintLookupFallbackCount: Int { presentationCounters.withLock { $0.constraintsFallbacks } }
   @MainActor var presentedNativeFullscreenWindowIDs = Set<WindowID>()
   @MainActor var presentedSelectedWindowID: WindowID?
 
