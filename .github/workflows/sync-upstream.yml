@@ -2,8 +2,8 @@ name: Sync Upstream (qeude/Defi)
 
 on:
   schedule:
-    # 每日 UTC 02:00（北京时间 10:00）自动同步主仓库更新
-    - cron: '0 2 * * *'
+    # 每 6 小时错峰同步主仓库更新（避开整点 :00 高峰，降低 GitHub Actions 丢弃 schedule 的概率）
+    - cron: '23 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # 需要带 workflow 权限的 PAT (UPSTREAM_SYNC_TOKEN) 才能推送包含 .github/workflows/ 变更的上游提交
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Sync with qeude/Defi main
         id: sync
@@ -41,23 +42,34 @@ jobs:
           fi
 
           if git merge --no-edit -m "chore: sync upstream qeude/Defi (${UPSTREAM_SHA:0:7})" upstream/main; then
-            git push origin HEAD:main
-            echo "Synced upstream commit $UPSTREAM_SHA into main."
-            echo "status=synced" >> "$GITHUB_OUTPUT"
+            if git push origin HEAD:main; then
+              echo "Synced upstream commit $UPSTREAM_SHA into main."
+              echo "status=synced" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Merged upstream commit $UPSTREAM_SHA, but git push failed. If upstream modified .github/workflows/, ensure UPSTREAM_SYNC_TOKEN secret has repo + workflow scopes."
+              echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+              echo "status=push-failed" >> "$GITHUB_OUTPUT"
+            fi
           else
             git merge --abort || true
             echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
             echo "status=conflict" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Notify on merge conflict
-        if: steps.sync.outputs.status == 'conflict'
+      - name: Notify on sync failure
+        if: steps.sync.outputs.status == 'conflict' || steps.sync.outputs.status == 'push-failed'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           UPSTREAM_SHA: ${{ steps.sync.outputs.upstream_sha }}
+          SYNC_STATUS: ${{ steps.sync.outputs.status }}
         run: |
-          TITLE="Upstream sync conflict (${UPSTREAM_SHA:0:7})"
-          BODY="Automatic merge from \`qeude/Defi@main\` (\`${UPSTREAM_SHA}\`) encountered merge conflicts with local x86_64 compatibility commits. Please merge \`upstream/main\` locally and push to \`origin/main\`."
+          if [[ "$SYNC_STATUS" == "conflict" ]]; then
+            TITLE="Upstream sync conflict (${UPSTREAM_SHA:0:7})"
+            BODY="Automatic merge from \`qeude/Defi@main\` (\`${UPSTREAM_SHA}\`) encountered merge conflicts with local x86_64 compatibility commits. Please merge \`upstream/main\` locally and push to \`origin/main\`."
+          else
+            TITLE="Upstream sync push failed (${UPSTREAM_SHA:0:7})"
+            BODY="Automatic merge from \`qeude/Defi@main\` (\`${UPSTREAM_SHA}\`) succeeded, but \`git push\` failed. If upstream modified \`.github/workflows/\`, please verify the \`UPSTREAM_SYNC_TOKEN\` secret has \`repo\` and \`workflow\` scopes."
+          fi
           EXISTING="$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')"
           if [[ -z "$EXISTING" ]]; then
             gh issue create --title "$TITLE" --body "$BODY"

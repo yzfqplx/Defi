@@ -141,7 +141,7 @@ struct ScrollGestureSettings: View {
       .settingsSearchTarget(.scrollGestures)
     if input.scrollGestures || request.reveals(.scrollGestureFingers, .scrollGestureModifier) {
       Picker(SettingsOption.scrollGestureFingers.title, selection: Binding(
-        get: { fingers }, set: model.setScrollGestureFingers
+        get: { fingers }, set: { model.setScrollGestureFingers($0) }
       )) {
         Text("Two").tag(2)
         Text("Three").tag(3)
