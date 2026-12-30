@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import DefiModel
 import Foundation
@@ -842,6 +843,49 @@ struct ScrollGestureTests {
     #expect(travel != 0)
   }
 
+  /// Issue #762: waking the Mac can drop the trackpad from AppKit's list, which then reads no touch in any gesture.
+  @MainActor
+  @Test(.enabled(if: TrackpadGesture() != nil, "needs a trackpad"))
+  func `A swipe still pans the strip once AppKit forgot the trackpad`() throws {
+    let trackpad = try #require(TrackpadGesture())
+    let actions = Mutex<[ScrollGestureAction]>([])
+    let monitor = InputMonitor(
+      bindings: [:], userInputTracker: UserInputTracker(), pointerMotionTracker: PointerMotionTracker(),
+      tracksPointerWindowTransitions: false, scrollGestureModifierBits: 0, scrollGestureFingers: 3,
+      systemSwipes: { _ in (false, false) },
+      deliverScrollGesture: { action in actions.withLock { $0.append(action) } },
+      deliver: { _ in }, deliverOverview: { _ in }, deliverPointerMotion: { _ in }, tapReenabled: { _ in })
+    let type = try #require(CGEventType(rawValue: gestureEventType))
+    TrackpadGesture.withTrackpadsForgotten {
+      handOnTapThread(trackpad.swipe(vertical: false), to: monitor, type: type)
+    }
+    let seen = actions.withLock { $0 }
+    guard seen.count == 2, case .panBegan = seen[0], case .panEnded(_, let travel, _, _) = seen[1] else {
+      Issue.record("the swipe must begin and end one pan, got \(seen)")
+      return
+    }
+    #expect(travel != 0)
+  }
+
+  /// The mask bits are IOHIDFamily's: range 1, touch 2, position 4, resting 512.
+  @MainActor
+  @Test(.enabled(if: TrackpadGesture() != nil, "needs a trackpad"), arguments: [
+    (touching: true, mask: 4), (true, 7), (false, 3), (true, 4 | 512), (true, 7 | 512),
+  ] as [(touching: Bool, mask: UInt32)])
+  func `Fingers read from the event are the ones AppKit reports`(last: (touching: Bool, mask: UInt32)) throws {
+    let trackpad = try #require(TrackpadGesture())
+    let event = try #require(trackpad.event(at: CGPoint(x: 0.2, y: 0.1), fingers: 4, flags: [], lastFinger: last))
+    let contacts = try #require(TrackpadContacts(event))
+    let touches = try #require(NSEvent(cgEvent: event)).touches(matching: .touching, in: nil)
+    let sorted = { (points: [CGPoint]) in points.sorted { $0.x < $1.x } }
+    let read = sorted(contacts.touching.map(\.position)), reported = sorted(touches.map { $0.normalizedPosition })
+    #expect(read.count == reported.count && !read.isEmpty)
+    #expect(zip(read, reported).allSatisfy { abs($0.x - $1.x) < 1e-4 && abs($0.y - $1.y) < 1e-4 })
+    let size = try #require(touches.first).deviceSize
+    let aspect = try #require(TrackpadContacts.aspect(ofDevice: contacts.device))
+    #expect(abs(aspect - size.height / size.width) < 1e-6)
+  }
+
   /// In the Overview the strip's swipe scrolls the Overview and never pans the strip behind it.
   @MainActor
   @Test(.enabled(if: TrackpadGesture() != nil, "needs a trackpad"), arguments: [false, true])
@@ -1103,6 +1147,131 @@ struct ScrollGestureTests {
     #expect(recognizer.handle(ScrollGestureInput(lineY: -1, modifierHeld: true, timestamp: 0.05), enabled: true)
       == (true, []))
     #expect(!recognizer.handle(ScrollGestureInput(lineY: -1, timestamp: 0.3), enabled: true).consumed)
+  }
+
+  @Test
+  func `More wheel notches per column slow the columns and leave workspaces alone`() {
+    var recognizer = ScrollGestureRecognizer(notchesPerColumn: 3), time = 0.0
+    func turn(x: Int64 = 0, y: Int64 = 0, held: Bool = true) -> [ScrollGestureAction] {
+      time += 1
+      return recognizer.handle(
+        ScrollGestureInput(lineX: x, lineY: y, modifierHeld: held, timestamp: time), enabled: true).actions
+    }
+    // A fast wheel reports several lines for one notch.
+    #expect([-1, -5, -1, -1, -1].map { turn(x: $0) } == [[], [], [.focusColumn(.right, timestamp: 3)], [], []])
+    // Turning back starts over.
+    #expect([1, 1, 1].map { turn(x: $0) } == [[], [], [.focusColumn(.left, timestamp: 8)]])
+    // So does scrolling without the modifier.
+    #expect(turn(x: 1).isEmpty && turn(x: 1).isEmpty && turn(x: 1, held: false).isEmpty && turn(x: 1).isEmpty)
+    #expect(turn(y: -1) == [.focusWorkspace(.down, timestamp: 13)])
+  }
+
+  /// Through the event taps: the strip follows the wheel, and settles as the modifier goes up.
+  @Test(arguments: [true, false])
+  func `A gliding wheel pans until its modifier is released, and steps without the overlay`(glides: Bool) throws {
+    let bits = CGEventFlags([.maskControl, .maskAlternate]).rawValue
+    let actions = Mutex<[ScrollGestureAction]>([])
+    let monitor = InputMonitor(
+      bindings: [:], userInputTracker: UserInputTracker(), pointerMotionTracker: PointerMotionTracker(),
+      tracksPointerWindowTransitions: false, scrollGestureModifierBits: bits, wheelGlide: 0.5, lastPanID: 40,
+      stripGlides: { glides }, deliverScrollGesture: { action in actions.withLock { $0.append(action) } },
+      deliver: { _ in }, deliverOverview: { _ in }, deliverPointerMotion: { _ in }, tapReenabled: { _ in })
+    var stamp: UInt64 = 1_000_000_000
+    func turn(_ lines: Int32) throws {
+      stamp += 1_000_000_000
+      let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 0, wheel2: lines, wheel3: 0))
+      event.flags = [.maskControl, .maskAlternate, .maskShift]
+      event.location = .zero
+      event.timestamp = stamp
+      #expect(monitor.intercept(type: .scrollWheel, event: event) == nil)
+    }
+    try turn(-1)
+    try turn(-2)
+    let release = try #require(CGEvent(source: nil))
+    release.type = .flagsChanged
+    release.flags = .maskAlternate
+    release.timestamp = 4_000_000_000
+    _ = monitor.handle(type: .flagsChanged, event: release)
+    #expect(actions.withLock { $0 } == (glides
+      ? [.panBegan(id: 41, vertical: false, location: .zero, timestamp: 2),
+        .panEnded(id: 41, travel: -150, velocity: 0, timestamp: 4)]
+      : [.focusColumn(.right, timestamp: 2), .focusColumn(.right, timestamp: 3)]))
+  }
+
+  @Test
+  func `A wheel whose pan cannot be drawn steps by columns until its modifier is released`() throws {
+    let bits = CGEventFlags([.maskControl, .maskAlternate]).rawValue
+    let actions = Mutex<[ScrollGestureAction]>([])
+    let monitor = InputMonitor(
+      bindings: [:], userInputTracker: UserInputTracker(), pointerMotionTracker: PointerMotionTracker(),
+      tracksPointerWindowTransitions: false, scrollGestureModifierBits: bits, wheelGlide: 1, lastPanID: 90,
+      stripGlides: { true }, deliverScrollGesture: { action in actions.withLock { $0.append(action) } },
+      deliver: { _ in }, deliverOverview: { _ in }, deliverPointerMotion: { _ in }, tapReenabled: { _ in })
+    func turn(_ second: UInt64) throws {
+      let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 0, wheel2: -1, wheel3: 0))
+      (event.flags, event.location, event.timestamp) = ([.maskControl, .maskAlternate], .zero, second * 1_000_000_000)
+      _ = monitor.intercept(type: .scrollWheel, event: event)
+    }
+    try turn(1)
+    RibbonProxyPointerTrack.shared.refusePan(91)
+    try turn(2)
+    try turn(3)
+    let release = try #require(CGEvent(source: nil))
+    (release.type, release.flags, release.timestamp) = (.flagsChanged, [], 4_000_000_000)
+    _ = monitor.handle(type: .flagsChanged, event: release)
+    try turn(5)
+    #expect(actions.withLock { $0 } == [
+      .panBegan(id: 91, vertical: false, location: .zero, timestamp: 1), .panCancelled(id: 91),
+      .focusColumn(.right, timestamp: 2), .focusColumn(.right, timestamp: 3),
+      .panBegan(id: 92, vertical: false, location: .zero, timestamp: 5),
+    ])
+  }
+
+  /// The keys of the modifier go up after it: newer input would drop the focus the strip asked for.
+  @Test
+  func `A key press ends a gliding wheel, and letting its modifier go is no newer input`() throws {
+    // Shift turns the wheel sideways, and goes up last.
+    let bits = CGEventFlags([.maskControl, .maskAlternate]).rawValue, tracker = UserInputTracker()
+    let held: CGEventFlags = [.maskControl, .maskAlternate, .maskShift]
+    let ended = Mutex<TimeInterval?>(nil)
+    let monitor = InputMonitor(
+      bindings: [:], userInputTracker: tracker, pointerMotionTracker: PointerMotionTracker(),
+      tracksPointerWindowTransitions: false, scrollGestureModifierBits: bits, wheelGlide: 1,
+      stripGlides: { true },
+      deliverScrollGesture: { if case .panEnded(_, _, _, let time) = $0 { ended.withLock { $0 = time } } },
+      deliver: { _ in }, deliverOverview: { _ in }, deliverPointerMotion: { _ in }, tapReenabled: { _ in })
+    let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 0, wheel2: -1, wheel3: 0))
+    (wheel.flags, wheel.timestamp) = (held, 1_000_000_000)
+    _ = monitor.intercept(type: .scrollWheel, event: wheel)
+    for (second, type, flags) in [(2, CGEventType.keyDown, held), (3, .flagsChanged, [.maskAlternate, .maskShift]), (4, .flagsChanged, .maskShift), (5, .flagsChanged, [])] {
+      let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true))
+      (event.type, event.flags, event.timestamp) = (type, flags, UInt64(second) * 1_000_000_000)
+      // Both taps see a key press.
+      if type == .keyDown { _ = monitor.intercept(type: type, event: event) }
+      _ = monitor.handle(type: type, event: event)
+    }
+    #expect(ended.withLock { $0 } == 2)
+    #expect(tracker.snapshot.latestEventTimestamp == 2)
+  }
+
+  @Test
+  func `A gliding wheel gives way to a workspace step, and starts again once its pan is gone`() {
+    var recognizer = ScrollGestureRecognizer(notchesPerColumn: 3, wheelGlide: 1)
+    func turn(_ input: ScrollGestureInput) -> [ScrollGestureAction] {
+      var input = input
+      input.modifierHeld = true
+      return recognizer.handle(input, enabled: true).actions
+    }
+    #expect(turn(ScrollGestureInput(dx: -7, lineX: -1, timestamp: 1, isContinuous: true))
+      == [.panBegan(id: 1, vertical: false, location: .zero, timestamp: 1)])
+    #expect(turn(ScrollGestureInput(lineY: -1, timestamp: 2))
+      == [.panEnded(id: 1, travel: -7, velocity: 0, timestamp: 2), .focusWorkspace(.down, timestamp: 2)])
+    _ = turn(ScrollGestureInput(lineX: 1, timestamp: 3))
+    recognizer.limitWheel(to: 40)
+    #expect(recognizer.wheelPan?.travel == 40)
+    recognizer.limitWheel(to: nil)
+    #expect(turn(ScrollGestureInput(lineX: 1, timestamp: 4))
+      == [.panBegan(id: 3, vertical: false, location: .zero, timestamp: 4)])
   }
 
   @Test

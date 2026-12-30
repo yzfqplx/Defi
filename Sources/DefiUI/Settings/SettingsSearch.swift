@@ -76,6 +76,9 @@ enum SettingsOption: String, CaseIterable, Sendable {
   case scrollGestureFingers
   case scrollGestureModifier
   case scrollGestureSpeed
+  case scrollGestureWheelNotches
+  case scrollGestureWheelSmooth
+  case scrollGestureWheelSpeed
   case scrollGestureSnap
   case haptics
   case overviewGesture
@@ -160,6 +163,9 @@ enum SettingsOption: String, CaseIterable, Sendable {
     case .scrollGestureModifier: (.input, "input.scroll_gesture_modifier trackpad swipe gesture wheel modifier")
     case .scrollGestureSnap: (.input, "input.scroll_gesture_snap trackpad swipe free position center")
     case .scrollGestureSpeed: (.input, "input.scroll_gesture_speed trackpad swipe gesture faster slower")
+    case .scrollGestureWheelNotches: (.input, "input.scroll_gesture_wheel_notches mouse trackball scroll sensitivity slower steps")
+    case .scrollGestureWheelSmooth: (.input, "input.scroll_gesture_wheel_smooth mouse trackball continuous scroll glide")
+    case .scrollGestureWheelSpeed: (.input, "input.scroll_gesture_wheel_speed mouse trackball scroll sensitivity faster slower")
     case .haptics: (.input, "input.haptics trackpad tap vibration force touch swipe drag resize limit")
     case .overviewGesture: (.input, "input.overview_gesture input.overview_gesture_fingers trackpad swipe gesture three four fingers mission control")
     case .overviewGestureFocusesHovered: (.input, "input.overview_gesture_focuses_hovered trackpad swipe gesture overview close hover mouse mission control")
@@ -242,6 +248,9 @@ enum SettingsOption: String, CaseIterable, Sendable {
     case .scrollGestureModifier: "Only while holding the modifier"
     case .scrollGestureSnap: "Snap to columns"
     case .scrollGestureSpeed: "Swipe speed"
+    case .scrollGestureWheelNotches: "Wheel notches per column"
+    case .scrollGestureWheelSmooth: "Smooth wheel scrolling"
+    case .scrollGestureWheelSpeed: "Wheel speed"
     case .haptics: "Haptic feedback"
     case .overviewGesture: "Overview swipe"
     case .overviewGestureFocusesHovered: "Swipe down focuses the window under the pointer"

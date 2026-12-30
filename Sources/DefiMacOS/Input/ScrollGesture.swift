@@ -32,6 +32,8 @@ struct ScrollGestureInput: Equatable {
   var timestamp: TimeInterval = 0
   /// Real seconds, for speeds and cooldowns; nil when `timestamp` already is.
   var seconds: TimeInterval?
+  /// Travel in points: a mouse whose driver scrolls smoothly, rather than notch by notch.
+  var isContinuous = false
   var clock: TimeInterval { seconds ?? timestamp }
   /// Another finger may still land and make this another gesture: nothing moves on screen yet.
   var isLanding = false
@@ -55,6 +57,8 @@ struct ScrollGestureRecognizer {
     /// Whether the pan was announced: the axis can be known while fingers still land.
     var began = false
     var travel = 0.0
+    /// Driven by a mouse wheel, which has no lift: releasing the modifier ends it.
+    var isWheel = false
     /// Fingers that land one after the other move before the content may: the travel it still has to catch up with.
     var waits = false, owed = 0.0
     var caughtUp: Double { travel + ScrollGestureRecognizer.catchUp(owed, after: travel) }
@@ -86,16 +90,29 @@ struct ScrollGestureRecognizer {
 
   private var gesture: Gesture?
   private var swallowsMomentum = false
-  private var nextID: UInt64 = 0
+  private var nextID: UInt64
   private var lastWheelWorkspaceStep = -Double.infinity
+  /// Wheel notches turned towards the next column, signed by direction.
+  private var columnNotches = 0
+  let notchesPerColumn: Int
+  /// Travel per scroll point of a wheel that moves the strip continuously; nil steps by columns.
+  let wheelGlide: Double?
+  /// The scroll points of a wheel notch: a fifteenth of the display, about what a notch scrolls a web page.
+  static let notchTravel = 100.0
   /// Whether the shift key itself is the gesture modifier: shift then cannot turn a wheel sideways.
   let modifierIncludesShift: Bool
   /// The axes a swipe may pan; a swipe locking onto another axis is left alone.
   var horizontal: Bool, vertical: Bool
   /// The Overview's swipe has the same fingers and takes them up and down.
   var sharesVertical = false
+  /// Whether the overlay can draw the strip between columns; without it, a gliding wheel steps instead.
+  var glides = true
 
-  init(modifierIncludesShift: Bool = false, horizontal: Bool = true, vertical: Bool = true) {
+  init(modifierIncludesShift: Bool = false, horizontal: Bool = true, vertical: Bool = true, notchesPerColumn: Int = 1,
+    wheelGlide: Double? = nil, lastID: UInt64 = 0) {
+    nextID = lastID
+    self.wheelGlide = wheelGlide
+    self.notchesPerColumn = notchesPerColumn
     self.modifierIncludesShift = modifierIncludesShift
     self.horizontal = horizontal
     self.vertical = vertical
@@ -104,6 +121,23 @@ struct ScrollGestureRecognizer {
   /// The running pan and its travel so far.
   var pan: (id: UInt64, travel: Double)? {
     gesture.flatMap { $0.began ? ($0.id, $0.caughtUp) : nil }
+  }
+
+  /// The wheel's pan under way, if any.
+  var wheelPan: (id: UInt64, travel: Double)? { gesture?.isWheel == true ? pan : nil }
+
+  /// The strip ends there, so turning back moves it at once. Nil when the daemon already gave the pan up:
+  /// the next notch starts another.
+  mutating func limitWheel(to travel: Double?) {
+    guard gesture?.isWheel == true else { return }
+    if let travel { gesture?.travel = travel } else { gesture = nil }
+  }
+
+  /// The modifier is up, or another input takes over: the strip settles.
+  mutating func releaseWheel(at timestamp: TimeInterval) -> [ScrollGestureAction] {
+    guard let pan = wheelPan else { return [] }
+    gesture = nil
+    return [.panEnded(id: pan.id, travel: pan.travel, velocity: 0, timestamp: timestamp)]
   }
 
   /// Another gesture took the fingers before this one began to pan.
@@ -191,17 +225,41 @@ struct ScrollGestureRecognizer {
       if input.momentumPhase == Self.momentumEnded { swallowsMomentum = false }
       return (true, [])
     }
-    // A wheel, or a smooth device without phases: one step per line, like Niri's
-    // Mod+Wheel binds (workspaces rate-limited to one per 150 ms).
-    guard enabled, input.modifierHeld, gesture == nil else { return (false, []) }
+    // A wheel, or a smooth device without phases, like Niri's Mod+Wheel binds: columns step every
+    // `notchesPerColumn` events, workspaces at most once per 150 ms.
+    guard enabled, input.modifierHeld, gesture == nil || gesture?.isWheel == true else {
+      columnNotches = 0
+      return (false, releaseWheel(at: input.timestamp))
+    }
+    if let wheelGlide, glides || gesture != nil {
+      let turned = input.shiftHeld && !modifierIncludesShift
+      let points = input.isContinuous ? (input.dx == 0 && turned ? input.dy : input.dx)
+        : Double(input.lineX == 0 && turned ? input.lineY : input.lineX) * Self.notchTravel
+      if points != 0 {
+        var actions: [ScrollGestureAction] = []
+        if gesture == nil {
+          nextID &+= 1
+          gesture = Gesture(id: nextID, vertical: false, began: true, isWheel: true)
+          actions = [.panBegan(id: nextID, vertical: false, location: input.location, timestamp: input.timestamp)]
+        }
+        gesture?.travel += points * wheelGlide
+        return (true, actions)
+      }
+    }
     let lineX = input.lineX != 0 || modifierIncludesShift || !input.shiftHeld ? input.lineX : input.lineY
     if lineX != 0 {
+      let notch = lineX < 0 ? -1 : 1
+      // Turning back starts over, as in Niri's scroll tracker.
+      columnNotches = columnNotches * notch < 0 ? notch : columnNotches + notch
+      guard abs(columnNotches) >= notchesPerColumn else { return (true, []) }
+      columnNotches = 0
       return (true, [.focusColumn(lineX < 0 ? .right : .left, timestamp: input.timestamp)])
     }
     guard input.lineY != 0 else { return (true, []) }
     guard input.clock - lastWheelWorkspaceStep >= Self.wheelWorkspaceCooldown else { return (true, []) }
     lastWheelWorkspaceStep = input.clock
-    return (true, [.focusWorkspace(input.lineY < 0 ? .down : .up, timestamp: input.timestamp)])
+    return (true, releaseWheel(at: input.timestamp)
+      + [.focusWorkspace(input.lineY < 0 ? .down : .up, timestamp: input.timestamp)])
   }
 
   fileprivate static func push(_ delta: Double, at time: TimeInterval,
@@ -240,6 +298,7 @@ extension ScrollGestureInput {
     let held = sidedModifierBits(event.flags) | announcedModifierBits
     modifierHeld = held & modifierBits == modifierBits
     shiftHeld = event.flags.contains(.maskShift)
+    isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
     location = event.location
     timestamp = Double(event.timestamp) / 1_000_000_000
     seconds = eventSeconds(event.timestamp)
@@ -602,14 +661,26 @@ struct OverviewSwipe {
 /// such as macOS starting its own scroll mid-swipe, or fewer than `minFingers` while no
 /// multi-finger gesture is active. Lifted fingers still come, as ended touches.
 /// `aspect` is the trackpad's height over its width, 1 when it does not say.
-/// AppKit returns no touches off the main thread.
+/// Without `TrackpadContacts`, AppKit reads them, and only on the main thread.
 func trackpadTouches(
   _ event: CGEvent,
   minFingers: Int = 1,
   active: inout Bool,
-  cachedAspect: inout Double
+  cachedAspect: inout (device: UInt64, value: Double)
 ) -> (touches: [(id: Int, position: CGPoint)], aspect: Double)? {
   precondition(Thread.isMainThread)
+  if let contacts = TrackpadContacts(event) {
+    if !active {
+      guard contacts.touching.count >= minFingers else { return nil }
+      active = true
+    } else if contacts.touching.isEmpty {
+      active = false
+    }
+    if contacts.device != cachedAspect.device {
+      cachedAspect = (contacts.device, TrackpadContacts.aspect(ofDevice: contacts.device) ?? cachedAspect.value)
+    }
+    return (contacts.touching, cachedAspect.value)
+  }
   guard let event = NSEvent(cgEvent: event) else { return nil }
   let touching = event.touches(matching: .touching, in: nil)
   if !active {
@@ -620,9 +691,9 @@ func trackpadTouches(
     active = false
   }
   if let size = touching.first?.deviceSize, size.width > 0, size.height > 0 {
-    cachedAspect = size.height / size.width
+    cachedAspect.value = size.height / size.width
   }
-  return (touching.map { (($0.identity as AnyObject).hash, $0.normalizedPosition) }, cachedAspect)
+  return (touching.map { (($0.identity as AnyObject).hash, $0.normalizedPosition) }, cachedAspect.value)
 }
 
 extension ScrollGestureInput {
@@ -755,7 +826,7 @@ final class ScrollPanDetents: @unchecked Sendable {
     trace: @Sendable (String) -> Void
   )
   private var pan: Pan?
-  private var travel: (id: UInt64, travel: Double)?
+  private var travel: (id: UInt64, travel: Double)?, taps = true
   private var scheduled = false
   private var detent = ScrollPanDetent()
 
@@ -777,8 +848,9 @@ final class ScrollPanDetents: @unchecked Sendable {
   func end() { lock.withLock { pan = nil } }
 
   /// From the input thread, as the fingers move.
-  func setTravel(_ travel: (id: UInt64, travel: Double)) {
-    lock.withLock { self.travel = travel }
+  /// `taps` is false for a wheel: no finger is on the trackpad to feel them.
+  func setTravel(_ travel: (id: UInt64, travel: Double), taps: Bool = true) {
+    lock.withLock { (self.travel, self.taps) = (travel, taps) }
     schedule()
   }
 
@@ -803,7 +875,7 @@ final class ScrollPanDetents: @unchecked Sendable {
     guard pan.haptics else { return }
     let landing = pan.landing(travel)
     let taps = lock.withLock {
-      self.pan?.id == pan.id && detent.update(landing: landing, at: ProcessInfo.processInfo.systemUptime)
+      self.pan?.id == pan.id && self.taps && detent.update(landing: landing, at: ProcessInfo.processInfo.systemUptime)
     }
     guard taps, let landing else { return }
     pan.trace("scroll-pan-haptic id=\(pan.id) landing=\(landing)")

@@ -22,6 +22,12 @@ public struct InputConfig: Codable, Equatable, Sendable {
   public var scrollGestureFingers: Int
   /// Multiplies how far the strip moves for the same finger travel.
   public var scrollGestureSpeed: Double
+  /// Mouse wheel notches, modifier held, that move the focus one column.
+  public var scrollGestureWheelNotches: Int
+  /// Whether the wheel moves the strip continuously, until the modifier is released, instead of by columns.
+  public var scrollGestureWheelSmooth: Bool
+  /// Multiplies how far a notch moves the strip then.
+  public var scrollGestureWheelSpeed: Double
   /// Whether a released swipe rests on a column as a key press would place it.
   public var scrollGestureSnap: Bool
   /// Light trackpad taps as a swipe or a dragged window crosses a column.
@@ -43,6 +49,9 @@ public struct InputConfig: Codable, Equatable, Sendable {
     scrollGestureModifier: String? = nil,
     scrollGestureFingers: Int = 2,
     scrollGestureSpeed: Double = 1,
+    scrollGestureWheelNotches: Int = 1,
+    scrollGestureWheelSmooth: Bool = false,
+    scrollGestureWheelSpeed: Double = 1,
     scrollGestureSnap: Bool = true,
     haptics: Bool = true,
     overviewGesture: Bool = false,
@@ -58,6 +67,9 @@ public struct InputConfig: Codable, Equatable, Sendable {
     self.scrollGestureModifier = scrollGestureModifier
     self.scrollGestureFingers = scrollGestureFingers
     self.scrollGestureSpeed = scrollGestureSpeed
+    self.scrollGestureWheelNotches = scrollGestureWheelNotches
+    self.scrollGestureWheelSmooth = scrollGestureWheelSmooth
+    self.scrollGestureWheelSpeed = scrollGestureWheelSpeed
     self.scrollGestureSnap = scrollGestureSnap
     self.haptics = haptics
     self.overviewGesture = overviewGesture
@@ -80,6 +92,9 @@ public struct InputConfig: Codable, Equatable, Sendable {
     case scrollGestureModifier = "scroll_gesture_modifier"
     case scrollGestureFingers = "scroll_gesture_fingers"
     case scrollGestureSpeed = "scroll_gesture_speed"
+    case scrollGestureWheelNotches = "scroll_gesture_wheel_notches"
+    case scrollGestureWheelSmooth = "scroll_gesture_wheel_smooth"
+    case scrollGestureWheelSpeed = "scroll_gesture_wheel_speed"
     case scrollGestureSnap = "scroll_gesture_snap"
     case haptics
     case overviewGesture = "overview_gesture"
@@ -99,6 +114,9 @@ public struct InputConfig: Codable, Equatable, Sendable {
     scrollGestureModifier = try values.decodeIfPresent(String.self, forKey: .scrollGestureModifier)
     scrollGestureFingers = try values.decode(.scrollGestureFingers, default: d.scrollGestureFingers)
     scrollGestureSpeed = try values.decode(.scrollGestureSpeed, default: d.scrollGestureSpeed)
+    scrollGestureWheelNotches = try values.decode(.scrollGestureWheelNotches, default: d.scrollGestureWheelNotches)
+    scrollGestureWheelSmooth = try values.decode(.scrollGestureWheelSmooth, default: d.scrollGestureWheelSmooth)
+    scrollGestureWheelSpeed = try values.decode(.scrollGestureWheelSpeed, default: d.scrollGestureWheelSpeed)
     scrollGestureSnap = try values.decode(.scrollGestureSnap, default: d.scrollGestureSnap)
     haptics = try values.decode(.haptics, default: d.haptics)
     overviewGesture = try values.decode(.overviewGesture, default: d.overviewGesture)
