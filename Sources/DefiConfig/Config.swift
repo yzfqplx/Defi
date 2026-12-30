@@ -386,6 +386,7 @@ extension RuleDecision {
     }
     intrinsicSize = intrinsicSize || rule.intrinsicSize
     includeInitialWidthInCycle = includeInitialWidthInCycle || rule.includeInitialWidthInCycle
+    scratchpad = scratchpad || rule.scratchpad
   }
 }
 

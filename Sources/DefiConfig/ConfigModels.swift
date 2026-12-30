@@ -601,6 +601,7 @@ public struct Rule: Codable, Equatable, Sendable {
   public var initialColumnWidth: Double?
   public var includeInitialWidthInCycle: Bool
   public var pin: ColumnPin?
+  public var scratchpad: Bool
 
   public init(
     appID: String? = nil,
@@ -616,7 +617,8 @@ public struct Rule: Codable, Equatable, Sendable {
     intrinsicSize: Bool = false,
     initialColumnWidth: Double? = nil,
     includeInitialWidthInCycle: Bool = false,
-    pin: ColumnPin? = nil
+    pin: ColumnPin? = nil,
+    scratchpad: Bool = false
   ) {
     self.appID = appID
     self.title = title
@@ -632,6 +634,7 @@ public struct Rule: Codable, Equatable, Sendable {
     self.initialColumnWidth = initialColumnWidth
     self.includeInitialWidthInCycle = includeInitialWidthInCycle
     self.pin = pin
+    self.scratchpad = scratchpad
   }
 
   enum CodingKeys: String, CodingKey, CaseIterable {
@@ -649,6 +652,7 @@ public struct Rule: Codable, Equatable, Sendable {
     case initialColumnWidth = "initial_column_width"
     case includeInitialWidthInCycle = "include_initial_width_in_cycle"
     case pin
+    case scratchpad
   }
 
   public init(from decoder: Decoder) throws {
@@ -679,6 +683,7 @@ public struct Rule: Codable, Equatable, Sendable {
       }
       self.pin = pin
     }
+    scratchpad = try values.decodeIfPresent(Bool.self, forKey: .scratchpad) ?? defaults.scratchpad
   }
 
   func matches(appID actualAppID: String, title actualTitle: String, role actualRole: String?, subrole actualSubrole: String?)
@@ -734,6 +739,8 @@ public struct RuleDecision: Equatable, Sendable {
   public var includeInitialWidthInCycle: Bool
   /// The edge a new tiled window's column pins to, when that edge is free.
   public var pin: ColumnPin?
+  /// Whether a new window joins the scratchpad automatically.
+  public var scratchpad: Bool
 
   public init(
     workspace: WorkspaceID? = nil,
@@ -746,7 +753,8 @@ public struct RuleDecision: Equatable, Sendable {
     intrinsicSize: Bool = false,
     initialColumnWidth: Double? = nil,
     includeInitialWidthInCycle: Bool = false,
-    pin: ColumnPin? = nil
+    pin: ColumnPin? = nil,
+    scratchpad: Bool = false
   ) {
     self.workspace = workspace
     self.monitor = monitor
@@ -759,5 +767,6 @@ public struct RuleDecision: Equatable, Sendable {
     self.initialColumnWidth = initialColumnWidth
     self.includeInitialWidthInCycle = includeInitialWidthInCycle
     self.pin = pin
+    self.scratchpad = scratchpad
   }
 }

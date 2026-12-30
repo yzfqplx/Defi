@@ -39,4 +39,10 @@ lipo -archs dist/Defi.app/Contents/MacOS/defi
 1. **Swift 6.2.4 / Intel Mac 编译兼容修复**（不改变功能逻辑）：
    - 拆分 3 处约束求解易超时的表达式（`WindowReconciliation.swift`、`WindowBorderManager.swift`、`ScrollGesture.swift`）
    - 修复 Swift 6.2.4 严格并发隔离与类型歧义报错（`PlatformEventMonitor.swift`、`OnboardingStages.swift`、`SettingsControls.swift`、`SettingsPointerPage.swift`、`DaemonDesktop.swift`、`DaemonCommands.swift`、`DefiDaemon.swift`）
-2. **上游自动同步**：通过 [`.github/workflows/sync-upstream.yml`](.github/workflows/sync-upstream.yml) 每 6 小时错峰自动拉取并合并 `qeude/Defi` 的 `main` 分支（需配置具备 `repo` + `workflow` 权限的 `UPSTREAM_SYNC_TOKEN` Secret 以支持同步上游 workflow 变更），也支持在 Actions 页面手动触发。
+2. **新增 `[[rules]]` 的 `scratchpad = true` 规则**：允许应用窗口打开时自动归入 Scratchpad（后台启动默认隐藏待呼出，前台打开直接显示并可随时用 `⌃⌥S` 一键隐藏/呼出）：
+   ```toml
+   [[rules]]
+   app_id = "com.tencent.xinWeChat"
+   scratchpad = true
+   ```
+3. **上游自动同步**：通过 [`.github/workflows/sync-upstream.yml`](.github/workflows/sync-upstream.yml) 每 6 小时错峰自动拉取并合并 `qeude/Defi` 的 `main` 分支（需配置具备 `repo` + `workflow` 权限的 `UPSTREAM_SYNC_TOKEN` Secret 以支持同步上游 workflow 变更），也支持在 Actions 页面手动触发。

@@ -80,7 +80,7 @@ struct SettingsRuleDraft: Equatable {
   }
 
   var usesAdvanced: Bool {
-    normal.rule.pin != nil || normal.rule.window != nil || normal.rule.intrinsicSize
+    normal.rule.pin != nil || normal.rule.scratchpad || normal.rule.window != nil || normal.rule.intrinsicSize
       || normal.rule.includeInitialWidthInCycle || matchesOnlySomeWindows
   }
 
@@ -121,6 +121,7 @@ extension SettingsRuleDraft.Part {
     rule.openFocused = later.openFocused ?? rule.openFocused
     rule.initialColumnWidth = later.initialColumnWidth ?? rule.initialColumnWidth
     rule.pin = later.pin ?? rule.pin
+    rule.scratchpad = rule.scratchpad || later.scratchpad
     rule.window = later.window ?? rule.window
     rule.followFocus = rule.followFocus || later.followFocus
     rule.intrinsicSize = rule.intrinsicSize || later.intrinsicSize

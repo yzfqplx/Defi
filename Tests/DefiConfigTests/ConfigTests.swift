@@ -759,5 +759,21 @@ struct ConfigTests {
     // Its settings are commented out: read them as a user who enables them all would.
     #expect(try Config.unknownKeys(in: Data(contentsOf: example)).isEmpty)
   }
+
+  @Test
+  func `Scratchpad rule decodes cleanly and applies to matching decisions`() throws {
+    let toml = """
+      [[rules]]
+      app_id = "com.tencent.xinWeChat"
+      scratchpad = true
+      """
+    let data = Data(toml.utf8)
+    #expect(Config.unknownKeys(in: data).isEmpty)
+    let config = try Config.decode(data)
+    #expect(config.rules.count == 1)
+    #expect(config.rules[0].scratchpad)
+    #expect(config.decision(appID: "com.tencent.xinWeChat", title: "微信", role: nil).scratchpad)
+    #expect(!config.decision(appID: "com.apple.Safari", title: "", role: nil).scratchpad)
+  }
 }
 

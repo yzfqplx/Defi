@@ -182,6 +182,7 @@ func ruleActions(_ rule: Rule) -> String {
     actions.append(String(localized: "opens there"))
   }
   if let pin = rule.pin { actions.append(pin == .left ? String(localized: "pinned left") : String(localized: "pinned right")) }
+  if rule.scratchpad { actions.append("opens in scratchpad") }
   if let width = rule.initialColumnWidth { actions.append(String(localized: "\(percent(width)) wide")) }
   if rule.followFocus { actions.append(String(localized: "switches to it")) }
   if let openFocused = rule.openFocused {

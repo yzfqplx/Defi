@@ -894,6 +894,7 @@ public final class DefiSettingsModel {
       ("monitor", rule.monitor.map(tomlString)),
       ("window", rule.window.map { tomlString($0.rawValue) }),
       ("pin", rule.pin.map { tomlString($0.rawValue) }),
+      ("scratchpad", flag(rule.scratchpad)),
       ("open_focused", rule.openFocused.map { String($0) }),
       ("follow_focus", flag(rule.followFocus)),
       ("intrinsic_size", flag(rule.intrinsicSize)),

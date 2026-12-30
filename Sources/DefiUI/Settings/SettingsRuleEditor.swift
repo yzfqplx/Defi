@@ -328,6 +328,9 @@ struct SettingsRuleEditor: View {
   @ViewBuilder
   private var advancedRows: some View {
     pinPicker("Pin column normally", $draft.normal, unset: "Off", style: .menu)
+    Toggle(isOn: $draft.normal.rule.scratchpad) {
+      Text(verbatim: "Open in Scratchpad")
+    }
     Picker(selection: $draft.normal.rule.window) {
       Text("Automatic").tag(RuleWindow?.none)
       ForEach(RuleWindow.allCases, id: \.self) { Text($0.settingsTitle).tag(Optional($0)) }

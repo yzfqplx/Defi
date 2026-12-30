@@ -32,7 +32,7 @@ extension Rule {
   package var hasActions: Bool {
     workspace != nil || monitor != nil || followFocus || openFocused != nil
       || window != nil || intrinsicSize || initialColumnWidth != nil || includeInitialWidthInCycle
-      || pin != nil
+      || pin != nil || scratchpad
   }
 }
 

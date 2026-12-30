@@ -283,6 +283,47 @@ struct ScratchpadRuntimeTests {
     #expect(home.count == 1 && homes(of: terminal, in: state) == home)
   }
 
+  @Test
+  func `A scratchpad rule parks background windows and shows interactive launches in the scratchpad`() throws {
+    var state = try makeState(windowCount: 1)
+    try discoverWindow(
+      testWindow(2, appID: "com.tencent.xinWeChat", monitorID: monitorID),
+      decision: RuleDecision(scratchpad: true),
+      isNativelyFocused: false,
+      isFrontmostAppSpawn: false,
+      state: &state
+    )
+    #expect(state.scratchpadWindowIDs == [terminal])
+    #expect(state.windows[terminal]?.floating == true)
+    #expect(state.monitors[0].workspaces[0].scratchpadWindows == [terminal])
+    #expect(state.monitors[0].workspaces[0].floatingWindows.isEmpty)
+    #expect(state.monitors[0].workspaces[0].selectedWindowID == tiled)
+
+    try reduce(.toggleScratchpad, on: monitorID, state: &state)
+    #expect(state.monitors[0].workspaces[0].floatingWindows == [terminal])
+    #expect(state.monitors[0].workspaces[0].selectedWindowID == terminal)
+
+    try reduce(.toggleScratchpad, on: monitorID, state: &state)
+    #expect(state.monitors[0].workspaces[0].scratchpadWindows == [terminal])
+
+    try discoverWindow(
+      testWindow(3, appID: "com.personal.tgclean", monitorID: monitorID),
+      decision: RuleDecision(scratchpad: true),
+      isNativelyFocused: true,
+      isFrontmostAppSpawn: true,
+      state: &state
+    )
+    #expect(state.scratchpadWindowIDs == [terminal, notes])
+    #expect(state.monitors[0].workspaces[0].floatingWindows == [terminal, notes])
+    #expect(state.monitors[0].workspaces[0].scratchpadWindows == nil)
+    #expect(state.monitors[0].workspaces[0].selectedWindowID == notes)
+
+    try reduce(.toggleScratchpad, on: monitorID, state: &state)
+    #expect(state.monitors[0].workspaces[0].scratchpadWindows == [terminal, notes])
+    #expect(state.monitors[0].workspaces[0].floatingWindows.isEmpty)
+    #expect(state.monitors[0].workspaces[0].selectedWindowID == tiled)
+  }
+
   private func makeState(windowCount: Int) throws -> RuntimeState {
     try makeRuntimeState(windowCount: windowCount, monitorID: monitorID)
   }

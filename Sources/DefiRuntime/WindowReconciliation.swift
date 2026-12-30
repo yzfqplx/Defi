@@ -24,17 +24,24 @@ public func discoverWindow(
   }
 
   var window = original
-  window.floating =
-    ((original.floating && !isNativeFullscreen) || decision.floating)
-    && !decision.forceTiling
-  if decision.forceTiling {
-    window.floatingOrigin = nil
-  } else if decision.floating {
-    window.floatingOrigin = .configured
-  }
-  window.forceTiling = decision.forceTiling
-  window.intrinsicSize = decision.intrinsicSize
   let transientLocation = transientPlacementLocation(for: window, state: state)
+  let joinsScratchpad = decision.scratchpad && transientLocation == nil && !window.isModal && !isNativeFullscreen
+  if joinsScratchpad {
+    window.floating = true
+    window.floatingOrigin = .configured
+    window.forceTiling = false
+  } else {
+    window.floating =
+      ((original.floating && !isNativeFullscreen) || decision.floating)
+      && !decision.forceTiling
+    if decision.forceTiling {
+      window.floatingOrigin = nil
+    } else if decision.floating {
+      window.floatingOrigin = .configured
+    }
+    window.forceTiling = decision.forceTiling
+  }
+  window.intrinsicSize = decision.intrinsicSize
   let followFocusIntent = decision.followFocus && isNativelyFocused
   let ruleLocation = decision.workspace.flatMap { state.workspaceLocation(for: $0) }
   let ruleLocationMonitorID: MonitorID? = ruleLocation.map { state.monitors[$0.monitorIndex].id }
@@ -77,7 +84,46 @@ public func discoverWindow(
   let followsFocus = decision.openFocused
     ?? (openedLast && (followFocusIntent || ((isFrontmostAppSpawn || joinsOpeningFocus) && !window.floating)))
 
-  if window.floating && !window.forceTiling {
+  if joinsScratchpad {
+    state.windows[window.id] = window
+    let existingPeers = state.scratchpadWindowIDs.filter { $0 != window.id }
+    if !state.scratchpadWindowIDs.contains(window.id) {
+      state.scratchpadWindowIDs.append(window.id)
+    }
+    let showsOnOpen = decision.openFocused
+      ?? (openedLast && (isNativelyFocused || isFrontmostAppSpawn || joinsOpeningFocus))
+    var shownPeerLocation: (monitorIndex: Int, workspaceIndex: Int)?
+    outer: for peerID in existingPeers {
+      for mIndex in state.monitors.indices {
+        for wIndex in state.monitors[mIndex].workspaces.indices
+        where state.monitors[mIndex].workspaces[wIndex].floatingWindows.contains(peerID) {
+          shownPeerLocation = (mIndex, wIndex)
+          break outer
+        }
+      }
+    }
+    if showsOnOpen {
+      showScratchpad(on: monitorIndex, focusing: window.id, state: &state)
+    } else if let shownPeerLocation {
+      state.windows[window.id]?.monitorID = state.monitors[shownPeerLocation.monitorIndex].id
+      state.monitors[shownPeerLocation.monitorIndex].workspaces[shownPeerLocation.workspaceIndex]
+        .floatingWindows.append(window.id)
+    } else {
+      var parkLocation = (monitorIndex: monitorIndex, workspaceIndex: workspaceIndex)
+      for peerID in existingPeers {
+        if let loc = state.location(containing: peerID),
+          let wsLoc = state.workspaceLocation(for: loc.workspaceID)
+        {
+          parkLocation = wsLoc
+          break
+        }
+      }
+      state.windows[window.id]?.monitorID = state.monitors[parkLocation.monitorIndex].id
+      state.monitors[parkLocation.monitorIndex].workspaces[parkLocation.workspaceIndex].scratchpadWindows =
+        (state.monitors[parkLocation.monitorIndex].workspaces[parkLocation.workspaceIndex].scratchpadWindows ?? [])
+        + [window.id]
+    }
+  } else if window.floating && !window.forceTiling {
     state.monitors[monitorIndex].workspaces[workspaceIndex].floatingWindows.append(window.id)
     if followsFocus {
       state.monitors[monitorIndex].workspaces[workspaceIndex].focusedFloatingWindow =
@@ -109,10 +155,12 @@ public func discoverWindow(
         previousSelection.map { FocusReturn(opened: window.id, previous: $0) }
     }
   }
-  if followsFocus {
+  if !joinsScratchpad && followsFocus {
     state.monitors[monitorIndex].activeWorkspace = workspaceID
   }
-  state.windows[window.id] = window
+  if !joinsScratchpad {
+    state.windows[window.id] = window
+  }
   state.maintainWorkspaceLifecycle()
   state.recordDisplayRules(of: window.id, decision: decision)
 }
@@ -516,6 +564,8 @@ private func applyLateTitleRules(
     decision.workspace = candidate.placement.workspaceID
   }
   removeWindowFromEveryWorkspace(window.id, state: &state)
+  state.scratchpadWindowIDs.removeAll { $0 == window.id }
+  state.scratchpadStripWindowIDs.remove(window.id)
   state.windows[window.id] = nil
   try? discoverWindow(
     window,
